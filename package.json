@@ -1,0 +1,16 @@
+{
+  "name": "zvm-web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Онлайн-интерпретатор ZASM (ZVM) на JavaScript; тот же движок работает в браузере и в Node.",
+  "scripts": {
+  "start": "node serve.js",
+  "test": "node --test",
+  "cli": "node bin/zvm-js.js",
+  "cases": "node bin/zvm-cases.js"
+},
+  "engines": {
+    "node": ">=18"
+  }
+}

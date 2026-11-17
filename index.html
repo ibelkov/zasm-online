@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ZVM — онлайн-интерпретатор ZASM</title>
+  <link rel="stylesheet" href="./src/styles.css">
+</head>
+<body>
+  <header>
+    <h1>ZVM</h1>
+    <span class="subtitle">онлайн-интерпретатор ZASM · 16 регистров · int64 · Web Worker</span>
+  </header>
+
+  <main>
+    <section class="pane">
+      <div class="pane-header">
+        <span>Программа (.zasm)</span>
+        <select id="example-select">
+          <option value="">— загрузить пример —</option>
+        </select>
+      </div>
+      <textarea id="code" spellcheck="false"></textarea>
+    </section>
+
+    <section class="pane">
+      <div class="pane-header">Ввод (числа через пробел / перевод строки)</div>
+      <textarea id="input" spellcheck="false"></textarea>
+
+      <div class="toolbar">
+        <button id="run-btn">▶ Запустить</button>
+        <button id="stop-btn" class="secondary" disabled>■ Остановить</button>
+        <span id="status" class="status">готов</span>
+      </div>
+
+      <div class="pane-header">Вывод</div>
+      <pre id="output"></pre>
+
+      <div class="state-toggle" id="state-toggle">▸ регистры и память</div>
+      <div class="regs" id="regs"></div>
+
+      <div class="state-toggle" id="tests-toggle">▸ встроенные тесты</div>
+      <div class="tests-panel" id="tests-panel"></div>
+    </section>
+  </main>
+
+  <script type="module" src="./src/ui.js"></script>
+</body>
+</html>
