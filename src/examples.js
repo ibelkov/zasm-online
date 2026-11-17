@@ -35,15 +35,15 @@ MARK END`,
   'Квадраты (до 0)': {
     input: '2 3 0',
     code: `MARK START
-READ -> R1
-EQ R1, 0 -> R3
-JUMPIF R3, END
-MUL R1, R1 -> R2
-WRITE R2
-WRITE NL
-JUMP START
+    READ -> R1
+    EQ R1, 0 -> R3
+    JUMPIF R3, END
+    MUL R1, R1 -> R2
+    WRITE R2
+    JUMP START
 
-MARK END`,
+MARK END
+WRITE NL`,
   },
 
   'Числа от 1 до N': {
@@ -52,11 +52,11 @@ MARK END`,
 READ -> R0
 MOV 1 -> R2
 MARK LOOP
-  GT R2, R0 -> R3
-  JUMPIF R3, DONE
-  WRITE R2
-  ADD R2, 1 -> R2
-  JUMP LOOP
+    GT R2, R0 -> R3
+    JUMPIF R3, DONE
+    WRITE R2
+    ADD R2, 1 -> R2
+    JUMP LOOP
 MARK DONE
 WRITE NL`,
   },
@@ -68,20 +68,20 @@ ALLOC 5 -> R0
 
 MOV 0 -> R1
 MARK FILL
-  MUL R1, R1 -> R2
-  STORE R2 -> [R0 + R1]
-  ADD R1, 1 -> R1
-  LT R1, 5 -> R3
-  JUMPIF R3, FILL
+    MUL R1, R1 -> R2
+    STORE R2 -> [R0 + R1]
+    ADD R1, 1 -> R1
+    LT R1, 5 -> R3
+    JUMPIF R3, FILL
 
 MOV 0 -> R1
 MOV 0 -> R4
 MARK SUM
-  LOAD [R0 + R1] -> R2
-  ADD R4, R2 -> R4
-  ADD R1, 1 -> R1
-  LT R1, 5 -> R3
-  JUMPIF R3, SUM
+    LOAD [R0 + R1] -> R2
+    ADD R4, R2 -> R4
+    ADD R1, 1 -> R1
+    LT R1, 5 -> R3
+    JUMPIF R3, SUM
 
 WRITE R4
 WRITE NL`,

@@ -1,7 +1,26 @@
 :root {
+  color-scheme: light dark;
+
+  /* тёмная (по умолчанию) */
   --bg: #1e1e2e; --panel: #262637; --border: #3a3a52;
-  --text: #e0e0ea; --muted: #8888a0; --accent: #7aa2f7;
-  --accent-hover: #94b5f9; --error: #f7768e; --success: #9ece6a;
+  --text: #e0e0ea; --muted: #8888a0;
+  --accent: #7aa2f7; --accent-hover: #94b5f9; --accent-text: #1e1e2e;
+  --error: #f7768e; --success: #9ece6a;
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    --bg: #f5f5f7;
+    --panel: #ffffff;
+    --border: #d4d4dc;
+    --text: #1e1e2e;
+    --muted: #5c5c70;
+    --accent: #3b6fbf;
+    --accent-hover: #2d5ea8;
+    --accent-text: #ffffff;
+    --error: #c0302d;
+    --success: #2f7f34;
+  }
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
@@ -43,7 +62,7 @@ textarea, pre {
   border-bottom: 1px solid var(--border); flex-shrink: 0; flex-wrap: wrap;
 }
 button {
-  background: var(--accent); color: #1e1e2e; border: none;
+  background: var(--accent); color: var(--accent-text); border: none;
   padding: 6px 14px; border-radius: 4px; font-size: 13px;
   font-weight: 600; cursor: pointer; font-family: inherit;
 }
@@ -94,4 +113,49 @@ select {
 }
 .example-hint a:hover {
   text-decoration: underline;
+}
+/* ---------- Мобильные: одна колонка, страница скроллится ---------- */
+@media (max-width: 768px) {
+  html, body {
+    height: auto;
+    overflow: auto;
+  }
+  body {
+    display: block;
+  }
+  header {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    background: var(--bg);
+  }
+  main {
+    display: flex;
+    flex-direction: column;
+    overflow: visible;
+    min-height: 0;
+  }
+  .pane {
+    overflow: visible;
+  }
+
+  /* Явные высоты вместо flex: 1, иначе textarea/pre схлопываются */
+  #code {
+    flex: none;
+    height: 45vh;
+    height: 45svh;
+    min-height: 260px;
+  }
+  #output {
+    flex: none;
+    height: 25vh;
+    height: 25svh;
+    min-height: 150px;
+  }
+  /* #input оставляем как есть — он уже flex: 0 0 90px */
+
+  /* 4 колонки регистров на узком экране не влезают в int64-значения */
+  .regs {
+    grid-template-columns: repeat(2, 1fr);
+  }
 }
