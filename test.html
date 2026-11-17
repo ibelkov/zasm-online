@@ -1,0 +1,862 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>ZVM — онлайн-интерпретатор ZASM</title>
+<style>
+  :root {
+    --bg: #1e1e2e; --panel: #262637; --border: #3a3a52;
+    --text: #e0e0ea; --muted: #8888a0; --accent: #7aa2f7;
+    --accent-hover: #94b5f9; --error: #f7768e; --success: #9ece6a;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: var(--bg); color: var(--text);
+    font-family: -apple-system, "Segoe UI", Roboto, sans-serif;
+    display: flex; flex-direction: column; overflow: hidden;
+  }
+  header {
+    padding: 10px 20px; border-bottom: 1px solid var(--border);
+    display: flex; align-items: baseline; gap: 16px; flex-shrink: 0;
+  }
+  header h1 { font-size: 18px; margin: 0; font-weight: 600; }
+  header .subtitle { color: var(--muted); font-size: 13px; }
+  main {
+    flex: 1; display: grid; grid-template-columns: 1fr 1fr;
+    gap: 1px; background: var(--border); overflow: hidden; min-height: 0;
+  }
+  .pane {
+    background: var(--bg); display: flex; flex-direction: column;
+    overflow: hidden; min-height: 0; min-width: 0;
+  }
+  .pane-header {
+    padding: 6px 14px; border-bottom: 1px solid var(--border);
+    font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px;
+    color: var(--muted); display: flex; justify-content: space-between;
+    align-items: center; flex-shrink: 0;
+  }
+  textarea, pre {
+    border: none; background: var(--panel); color: var(--text);
+    font-family: "JetBrains Mono", "Fira Code", Consolas, monospace;
+    font-size: 13px; line-height: 1.5; padding: 12px 16px;
+    margin: 0; outline: none; resize: none; tab-size: 4;
+    overflow: auto; flex: 1; white-space: pre; min-height: 0;
+  }
+  #input { flex: 0 0 90px; min-height: 90px; }
+  .toolbar {
+    padding: 8px 14px; display: flex; gap: 8px; align-items: center;
+    border-bottom: 1px solid var(--border); flex-shrink: 0; flex-wrap: wrap;
+  }
+  button {
+    background: var(--accent); color: #1e1e2e; border: none;
+    padding: 6px 14px; border-radius: 4px; font-size: 13px;
+    font-weight: 600; cursor: pointer; font-family: inherit;
+  }
+  button:hover:not(:disabled) { background: var(--accent-hover); }
+  button:disabled { opacity: 0.35; cursor: not-allowed; }
+  button.secondary {
+    background: var(--panel); color: var(--text);
+    border: 1px solid var(--border);
+  }
+  button.secondary:hover:not(:disabled) { background: var(--border); }
+  .status { font-size: 12px; color: var(--muted); margin-left: auto; }
+  .status.error { color: var(--error); }
+  .status.success { color: var(--success); }
+  select {
+    background: var(--panel); color: var(--text);
+    border: 1px solid var(--border); padding: 4px 8px;
+    border-radius: 4px; font-size: 12px; font-family: inherit;
+  }
+  .state-toggle {
+    font-size: 11px; color: var(--muted); cursor: pointer;
+    padding: 4px 14px; user-select: none;
+  }
+  .state-toggle:hover { color: var(--text); }
+  .regs {
+    display: none; grid-template-columns: repeat(4, 1fr);
+    gap: 2px 12px; padding: 8px 16px; border-top: 1px solid var(--border);
+    background: var(--panel); font-family: "JetBrains Mono", monospace;
+    font-size: 12px; flex-shrink: 0; max-height: 160px; overflow: auto;
+  }
+  .regs.open { display: grid; }
+  .regs .r { color: var(--muted); }
+  .regs .v { color: var(--text); text-align: right; }
+  .tests-panel {
+    display: none; padding: 10px 16px; border-top: 1px solid var(--border);
+    background: var(--panel); font-family: "JetBrains Mono", monospace;
+    font-size: 12px; flex-shrink: 0; max-height: 200px; overflow: auto;
+  }
+  .tests-panel.open { display: block; }
+  .tests-panel .t-pass { color: var(--success); }
+  .tests-panel .t-fail { color: var(--error); }
+</style>
+</head>
+<body>
+<header>
+  <h1>ZVM</h1>
+  <span class="subtitle">онлайн-интерпретатор ZASM · 16 регистров · int64 · Web Worker</span>
+</header>
+
+<main>
+  <div class="pane">
+    <div class="pane-header">
+      <span>Программа (.zasm)</span>
+      <select id="example-select">
+        <option value="">— загрузить пример —</option>
+      </select>
+    </div>
+    <textarea id="code" spellcheck="false"></textarea>
+  </div>
+
+  <div class="pane">
+    <div class="pane-header">Ввод (числа через пробел / перевод строки)</div>
+    <textarea id="input" spellcheck="false"></textarea>
+
+    <div class="toolbar">
+      <button id="run-btn">▶ Запустить</button>
+      <button id="stop-btn" class="secondary" disabled>■ Остановить</button>
+      <span id="status" class="status">готов</span>
+    </div>
+
+    <div class="pane-header">Вывод</div>
+    <pre id="output"></pre>
+
+    <div class="state-toggle" id="state-toggle">▸ регистры и память</div>
+    <div class="regs" id="regs"></div>
+    <div class="state-toggle" id="tests-toggle">▸ встроенные тесты</div>
+    <div class="tests-panel" id="tests-panel"></div>
+  </div>
+</main>
+
+<!-- ==================== WORKER SOURCE ==================== -->
+<script id="worker-src" type="text/plain">
+'use strict';
+
+const DEFAULTS = {
+  maxInstructions: 10_000_000,
+  maxMemory: 1_000_000,
+  maxOutput: 10_000_000,
+  timeLimitMs: 10_000,
+};
+
+const I64 = (x) => BigInt.asIntN(64, x);
+const INT64_MIN = -(1n << 63n);
+const INT64_MAX = (1n << 63n) - 1n;
+
+// ---------- parsing ----------
+function parseOperand(s) {
+  s = s.trim();
+  if (/^[Rr](1[0-5]|[0-9])$/.test(s)) {
+    return { type: 'reg', idx: parseInt(s.slice(1), 10) };
+  }
+  if (/^-?\d+$/.test(s)) {
+    const v = BigInt(s);
+    if (v < INT64_MIN || v > INT64_MAX) {
+      throw new Error(`Integer literal out of range: ${s}`);
+    }
+    return { type: 'num', value: v };
+  }
+  throw new Error(`Invalid operand: "${s}"`);
+}
+
+function parseReg(s) {
+  s = s.trim();
+  if (!/^[Rr](1[0-5]|[0-9])$/.test(s)) {
+    throw new Error(`Expected register, got: "${s}"`);
+  }
+  return parseInt(s.slice(1), 10);
+}
+
+function parseAddress(s) {
+  s = s.trim();
+  if (!s) throw new Error('Empty address');
+  const terms = [];
+  let i = 0, sign = 1;
+  while (i < s.length && /\s/.test(s[i])) i++;
+  if (s[i] === '-') { sign = -1; i++; }
+  else if (s[i] === '+') { i++; }
+  while (i < s.length) {
+    while (i < s.length && /\s/.test(s[i])) i++;
+    const start = i;
+    while (i < s.length && /[A-Za-z0-9_]/.test(s[i])) i++;
+    const tok = s.slice(start, i);
+    if (!tok) throw new Error(`Invalid address: "${s}"`);
+    terms.push({ sign, operand: parseOperand(tok) });
+    while (i < s.length && /\s/.test(s[i])) i++;
+    if (i >= s.length) break;
+    if (s[i] === '+') { sign = 1; i++; }
+    else if (s[i] === '-') { sign = -1; i++; }
+    else throw new Error(`Invalid address: "${s}"`);
+  }
+  if (terms.length === 0) throw new Error(`Invalid address: "${s}"`);
+  return terms;
+}
+
+const BIN_OPS = new Set([
+  'ADD','SUB','MUL','DIV','MOD','EQ','NE','LT','GT','LE','GE','AND','OR','XOR',
+]);
+
+function parseInstruction(line) {
+  let m;
+  if ((m = line.match(/^MARK\s+([A-Za-z_][A-Za-z0-9_]*)$/i)))
+    return { op: 'MARK', name: m[1] };
+  if ((m = line.match(/^JUMP\s+([A-Za-z_][A-Za-z0-9_]*)$/i)))
+    return { op: 'JUMP', label: m[1] };
+  if ((m = line.match(/^JUMPIF\s+(.+?)\s*,\s*([A-Za-z_][A-Za-z0-9_]*)$/i)))
+    return { op: 'JUMPIF', src: parseOperand(m[1]), label: m[2] };
+  if ((m = line.match(/^READ\s*->\s*(.+)$/i)))
+    return { op: 'READ', dst: parseReg(m[1]) };
+  if ((m = line.match(/^WRITE\s+(.+)$/i))) {
+    const arg = m[1].trim();
+    if (/^NL$/i.test(arg)) return { op: 'WRITE_NL' };
+    return { op: 'WRITE', src: parseOperand(arg) };
+  }
+  if ((m = line.match(/^MOV\s+(.+?)\s*->\s*(.+)$/i)))
+    return { op: 'MOV', src: parseOperand(m[1]), dst: parseReg(m[2]) };
+  if ((m = line.match(/^([A-Za-z]+)\s+(.+?)\s*,\s*(.+?)\s*->\s*(.+)$/i))
+      && BIN_OPS.has(m[1].toUpperCase())) {
+    return {
+      op: m[1].toUpperCase(),
+      a: parseOperand(m[2]), b: parseOperand(m[3]),
+      dst: parseReg(m[4]),
+    };
+  }
+  if ((m = line.match(/^NOT\s+(.+?)\s*->\s*(.+)$/i)))
+    return { op: 'NOT', a: parseOperand(m[1]), dst: parseReg(m[2]) };
+  if ((m = line.match(/^ALLOC\s+(.+?)\s*->\s*(.+)$/i)))
+    return { op: 'ALLOC', a: parseOperand(m[1]), dst: parseReg(m[2]) };
+  if ((m = line.match(/^LOAD\s+\[(.+)\]\s*->\s*(.+)$/i)))
+    return { op: 'LOAD', addr: parseAddress(m[1]), dst: parseReg(m[2]) };
+  if ((m = line.match(/^STORE\s+(.+?)\s*->\s*\[(.+)\]$/i)))
+    return { op: 'STORE', src: parseOperand(m[1]), addr: parseAddress(m[2]) };
+  throw new Error(`Unknown instruction: "${line}"`);
+}
+
+function parseProgram(source) {
+  const instructions = [];
+  const labels = new Map();
+  const lines = source.split(/\r?\n/);
+  for (let i = 0; i < lines.length; i++) {
+    const lineNo = i + 1;
+    let line = lines[i];
+    const semi = line.indexOf(';');
+    if (semi >= 0) line = line.slice(0, semi);
+    line = line.trim();
+    if (!line) continue;
+    let ins;
+    try {
+      ins = parseInstruction(line);
+    } catch (e) {
+      throw new Error(`Line ${lineNo}: ${e.message}`);
+    }
+    if (ins.op === 'MARK') {
+      if (labels.has(ins.name))
+        throw new Error(`Line ${lineNo}: duplicate label "${ins.name}"`);
+      labels.set(ins.name, instructions.length);
+    } else {
+      instructions.push({ ...ins, lineNo });
+    }
+  }
+  for (const ins of instructions) {
+    if (ins.op === 'JUMP' || ins.op === 'JUMPIF') {
+      if (!labels.has(ins.label))
+        throw new Error(`Line ${ins.lineNo}: unknown label "${ins.label}"`);
+      ins.target = labels.get(ins.label);
+    }
+  }
+  return { instructions, labels };
+}
+
+// ---------- execution ----------
+function runProgram(parsed, inputStr, opts = {}) {
+  const maxInstr = opts.maxInstructions ?? DEFAULTS.maxInstructions;
+  const maxMemory = opts.maxMemory ?? DEFAULTS.maxMemory;
+  const maxOutput = opts.maxOutput ?? DEFAULTS.maxOutput;
+  const timeLimit = opts.timeLimitMs ?? DEFAULTS.timeLimitMs;
+
+  const instructions = parsed.instructions;
+  const regs = new Array(16).fill(0n);
+  const memory = [];  // grow-able tape of BigInt cells
+
+  let pc = 0;
+  let output = '';
+  let lineHasContent = false;
+  let steps = 0;
+  const startTime = Date.now();
+
+  const inputTokens = inputStr.trim()
+    ? inputStr.trim().split(/\s+/).filter(t => t.length > 0)
+    : [];
+  let inputIdx = 0;
+
+  const readOperand = (o) => o.type === 'reg' ? regs[o.idx] : o.value;
+
+  const readInput = () => {
+    if (inputIdx >= inputTokens.length)
+      throw new Error('READ: no more input available');
+    const t = inputTokens[inputIdx++];
+    if (!/^-?\d+$/.test(t))
+      throw new Error(`READ: invalid integer "${t}"`);
+    const v = BigInt(t);
+    if (v < INT64_MIN || v > INT64_MAX)
+      throw new Error(`READ: integer out of int64 range "${t}"`);
+    return v;
+  };
+
+  const evalAddress = (terms) => {
+    let a = 0n;
+    for (const t of terms) {
+      const v = readOperand(t.operand);
+      a += t.sign === 1 ? v : -v;
+    }
+    return a;
+  };
+
+  const checkBounds = (a, what) => {
+    if (a < 0n || a >= BigInt(memory.length))
+      throw new Error(`${what}: address ${a} out of bounds (allocated ${memory.length})`);
+    return Number(a);
+  };
+
+  while (pc < instructions.length) {
+    if (++steps > maxInstr)
+      throw new Error(`Instruction limit exceeded (${maxInstr})`);
+    if ((steps & 0xffff) === 0 && Date.now() - startTime > timeLimit)
+      throw new Error(`Time limit exceeded (${timeLimit} ms)`);
+
+    const ins = instructions[pc];
+    pc++;
+
+    switch (ins.op) {
+      case 'READ': regs[ins.dst] = readInput(); break;
+
+      case 'WRITE': {
+        const v = readOperand(ins.src);
+        if (lineHasContent) output += ' ';
+        output += v.toString();
+        lineHasContent = true;
+        if (output.length > maxOutput)
+          throw new Error(`Output limit exceeded (${maxOutput} chars)`);
+        break;
+      }
+
+      case 'WRITE_NL':
+        output += '\n';
+        lineHasContent = false;
+        if (output.length > maxOutput)
+          throw new Error(`Output limit exceeded (${maxOutput} chars)`);
+        break;
+
+      case 'MOV':
+        regs[ins.dst] = readOperand(ins.src);
+        break;
+
+      case 'ADD':
+        regs[ins.dst] = I64(readOperand(ins.a) + readOperand(ins.b)); break;
+      case 'SUB':
+        regs[ins.dst] = I64(readOperand(ins.a) - readOperand(ins.b)); break;
+      case 'MUL':
+        regs[ins.dst] = I64(readOperand(ins.a) * readOperand(ins.b)); break;
+      case 'DIV': {
+        const b = readOperand(ins.b);
+        if (b === 0n) throw new Error('Division by zero');
+        regs[ins.dst] = I64(readOperand(ins.a) / b);
+        break;
+      }
+      case 'MOD': {
+        const b = readOperand(ins.b);
+        if (b === 0n) throw new Error('Division by zero');
+        regs[ins.dst] = I64(readOperand(ins.a) % b);
+        break;
+      }
+
+      case 'EQ': regs[ins.dst] = readOperand(ins.a) === readOperand(ins.b) ? 1n : 0n; break;
+      case 'NE': regs[ins.dst] = readOperand(ins.a) !== readOperand(ins.b) ? 1n : 0n; break;
+      case 'LT': regs[ins.dst] = readOperand(ins.a) <  readOperand(ins.b) ? 1n : 0n; break;
+      case 'GT': regs[ins.dst] = readOperand(ins.a) >  readOperand(ins.b) ? 1n : 0n; break;
+      case 'LE': regs[ins.dst] = readOperand(ins.a) <= readOperand(ins.b) ? 1n : 0n; break;
+      case 'GE': regs[ins.dst] = readOperand(ins.a) >= readOperand(ins.b) ? 1n : 0n; break;
+
+      case 'AND': regs[ins.dst] =
+        (readOperand(ins.a) !== 0n && readOperand(ins.b) !== 0n) ? 1n : 0n; break;
+      case 'OR': regs[ins.dst] =
+        (readOperand(ins.a) !== 0n || readOperand(ins.b) !== 0n) ? 1n : 0n; break;
+      case 'XOR': regs[ins.dst] =
+        ((readOperand(ins.a) !== 0n) !== (readOperand(ins.b) !== 0n)) ? 1n : 0n; break;
+      case 'NOT': regs[ins.dst] =
+        readOperand(ins.a) === 0n ? 1n : 0n; break;
+
+      case 'ALLOC': {
+        const n = readOperand(ins.a);
+        if (n < 0n) throw new Error('ALLOC: negative size');
+        if (n > BigInt(maxMemory))
+          throw new Error(`ALLOC: size ${n} exceeds memory limit ${maxMemory}`);
+        const size = Number(n);
+        if (memory.length + size > maxMemory)
+          throw new Error(`ALLOC: total memory would exceed limit ${maxMemory}`);
+        const addr = memory.length;
+        for (let j = 0; j < size; j++) memory.push(0n);
+        regs[ins.dst] = BigInt(addr);
+        break;
+      }
+
+      case 'LOAD': {
+        const a = checkBounds(evalAddress(ins.addr), 'LOAD');
+        regs[ins.dst] = memory[a];
+        break;
+      }
+      case 'STORE': {
+        const a = checkBounds(evalAddress(ins.addr), 'STORE');
+        memory[a] = readOperand(ins.src);
+        break;
+      }
+
+      case 'JUMP':
+        pc = ins.target;
+        break;
+      case 'JUMPIF':
+        if (readOperand(ins.src) !== 0n) pc = ins.target;
+        break;
+
+      default:
+        throw new Error(`Unknown op: ${ins.op}`);
+    }
+  }
+
+  return {
+    output,
+    regs: regs.map(x => x.toString()),
+    memoryLength: memory.length,
+    steps,
+  };
+}
+
+// ---------- golden tests (mirror README examples + edge cases) ----------
+const TESTS = [
+  { name: 'sum 3+4',
+    source: 'READ -> R0\nREAD -> R1\nADD R0, R1 -> R2\nWRITE R2\nWRITE NL',
+    input: '3 4', output: '7\n' },
+  { name: 'even-odd even',
+    source: `READ -> R1
+MOD R1, 2 -> R2
+EQ R2, 0 -> R3
+JUMPIF R3, EVEN
+JUMP ODD
+MARK EVEN
+DIV R1, 2 -> R4
+WRITE R4
+WRITE NL
+JUMP END
+MARK ODD
+SUB R1, 1 -> R4
+WRITE R4
+WRITE NL
+JUMP END
+MARK END`,
+    input: '4', output: '2\n' },
+  { name: 'even-odd odd',
+    source: `READ -> R1
+MOD R1, 2 -> R2
+EQ R2, 0 -> R3
+JUMPIF R3, EVEN
+JUMP ODD
+MARK EVEN
+DIV R1, 2 -> R4
+WRITE R4
+WRITE NL
+JUMP END
+MARK ODD
+SUB R1, 1 -> R4
+WRITE R4
+WRITE NL
+JUMP END
+MARK END`,
+    input: '5', output: '4\n' },
+  { name: 'squares until 0',
+    source: `MARK START
+READ -> R1
+EQ R1, 0 -> R3
+JUMPIF R3, END
+MUL R1, R1 -> R2
+WRITE R2
+WRITE NL
+JUMP START
+MARK END`,
+    input: '2 3 0', output: '4\n9\n' },
+  { name: 'int64 wrap on ADD',
+    source: 'MOV 9223372036854775807 -> R0\nADD R0, 1 -> R1\nWRITE R1\nWRITE NL',
+    output: '-9223372036854775808\n' },
+  { name: 'C++ division semantics',
+    source: `MOV -7 -> R0
+MOV 2 -> R1
+DIV R0, R1 -> R2
+MOD R0, R1 -> R3
+WRITE R2
+WRITE R3
+WRITE NL`,
+    output: '-3 -1\n' },
+  { name: 'logical ops -> 0/1',
+    source: 'AND 2, 3 -> R0\nNOT 0 -> R1\nWRITE R0\nWRITE R1\nWRITE NL',
+    output: '1 1\n' },
+  { name: 'memory store/load',
+    source: `ALLOC 3 -> R0
+MOV 42 -> R1
+STORE R1 -> [R0 + 1]
+LOAD [R0 + 1] -> R2
+WRITE R2
+WRITE NL`,
+    output: '42\n' },
+  { name: 'division by zero',
+    source: 'MOV 1 -> R0\nMOV 0 -> R1\nDIV R0, R1 -> R2',
+    error: 'Division by zero' },
+  { name: 'unknown label',
+    source: 'JUMP NOWHERE',
+    error: 'unknown label' },
+  { name: 'negative ALLOC',
+    source: 'MOV -1 -> R0\nALLOC R0 -> R1',
+    error: 'negative size' },
+  { name: 'out-of-bounds LOAD',
+    source: 'LOAD [5] -> R0',
+    error: 'out of bounds' },
+  { name: 'READ with no input',
+    source: 'READ -> R0',
+    input: '', error: 'no more input' },
+  { name: 'WRITE spacing reset by NL',
+    source: 'MOV 5 -> R0\nWRITE R0\nWRITE NL\nWRITE R0\nWRITE NL',
+    output: '5\n5\n' },
+];
+
+function runAllTests() {
+  const results = [];
+  for (const t of TESTS) {
+    try {
+      const parsed = parseProgram(t.source);
+      const res = runProgram(parsed, t.input ?? '', {});
+      if (t.error) {
+        results.push({ name: t.name, ok: false,
+          msg: `expected error "${t.error}", but got output ${JSON.stringify(res.output)}` });
+      } else if (res.output !== t.output) {
+        results.push({ name: t.name, ok: false,
+          msg: `expected ${JSON.stringify(t.output)}, got ${JSON.stringify(res.output)}` });
+      } else {
+        results.push({ name: t.name, ok: true });
+      }
+    } catch (e) {
+      const msg = String(e.message ?? e);
+      if (t.error) {
+        const ok = msg.toLowerCase().includes(t.error.toLowerCase());
+        results.push({ name: t.name, ok,
+          msg: ok ? undefined : `wrong error: expected "${t.error}", got "${msg}"` });
+      } else {
+        results.push({ name: t.name, ok: false, msg: `unexpected error: ${msg}` });
+      }
+    }
+  }
+  return results;
+}
+
+// ---------- worker protocol ----------
+self.onmessage = (ev) => {
+  const { id, cmd, payload } = ev.data;
+  if (cmd === 'run') {
+    try {
+      const parsed = parseProgram(payload.source);
+      const res = runProgram(parsed, payload.input ?? '', {
+        maxInstructions: payload.maxInstructions,
+        maxMemory: payload.maxMemory,
+        maxOutput: payload.maxOutput,
+        timeLimitMs: payload.timeLimitMs,
+      });
+      self.postMessage({ id, ok: true, ...res });
+    } catch (e) {
+      self.postMessage({ id, ok: false, error: String(e.message ?? e) });
+    }
+  } else if (cmd === 'runtests') {
+    try {
+      self.postMessage({ id, ok: true, results: runAllTests() });
+    } catch (e) {
+      self.postMessage({ id, ok: false, error: String(e.message ?? e) });
+    }
+  }
+};
+</script>
+
+<!-- ==================== UI ==================== -->
+<script>
+'use strict';
+
+const EXAMPLES = {
+  'Сумма двух чисел': {
+    input: '3 4',
+    code: `; Считать два числа, сложить, вывести сумму
+READ -> R0
+READ -> R1
+ADD R0, R1 -> R2
+WRITE R2
+WRITE NL`,
+  },
+  'Чётное / нечётное': {
+    input: '4',
+    code: `READ -> R1
+MOD R1, 2 -> R2
+EQ R2, 0 -> R3
+JUMPIF R3, EVEN
+JUMP ODD
+
+MARK EVEN
+DIV R1, 2 -> R4
+WRITE R4
+WRITE NL
+JUMP END
+
+MARK ODD
+SUB R1, 1 -> R4
+WRITE R4
+WRITE NL
+JUMP END
+
+MARK END`,
+  },
+  'Квадраты (до 0)': {
+    input: '2 3 0',
+    code: `MARK START
+READ -> R1
+EQ R1, 0 -> R3
+JUMPIF R3, END
+MUL R1, R1 -> R2
+WRITE R2
+WRITE NL
+JUMP START
+
+MARK END`,
+  },
+  'Факториал': {
+    input: '5',
+    code: `; Факториал введённого числа
+READ -> R0
+MOV 1 -> R1
+MOV 1 -> R2
+MARK LOOP
+  GT R2, R0 -> R3
+  JUMPIF R3, DONE
+  MUL R1, R2 -> R1
+  ADD R2, 1 -> R2
+  JUMP LOOP
+MARK DONE
+WRITE R1
+WRITE NL`,
+  },
+  'Сумма массива (память)': {
+    input: '',
+    code: `; Заполнить массив квадратами индексов и сложить
+ALLOC 5 -> R0
+
+MOV 0 -> R1
+MARK FILL
+  MUL R1, R1 -> R2
+  STORE R2 -> [R0 + R1]
+  ADD R1, 1 -> R1
+  LT R1, 5 -> R3
+  JUMPIF R3, FILL
+
+MOV 0 -> R1
+MOV 0 -> R4
+MARK SUM
+  LOAD [R0 + R1] -> R2
+  ADD R4, R2 -> R4
+  ADD R1, 1 -> R1
+  LT R1, 5 -> R3
+  JUMPIF R3, SUM
+
+WRITE R4
+WRITE NL`,
+  },
+  'Проверка 0 ≤ n ≤ 100': {
+    input: '42',
+    code: `READ -> R0
+LE 0,   R0  -> R1
+LE R0,  100 -> R2
+AND R1, R2  -> R3
+JUMPIF R3, OK
+WRITE 0
+WRITE NL
+JUMP END
+MARK OK
+WRITE 1
+WRITE NL
+MARK END`,
+  },
+};
+
+// ---- worker management ----
+let worker = null;
+let nextReqId = 1;
+const pending = new Map();
+
+function createWorker() {
+  const src = document.getElementById('worker-src').textContent;
+  const url = URL.createObjectURL(new Blob([src], { type: 'application/javascript' }));
+  const w = new Worker(url);
+  w.onmessage = (ev) => {
+    const { id } = ev.data;
+    const cb = pending.get(id);
+    if (cb) { pending.delete(id); cb(ev.data); }
+  };
+  w.onerror = (err) => {
+    // reject all pending
+    for (const [, cb] of pending) {
+      cb({ ok: false, error: `Worker crashed: ${err.message}` });
+    }
+    pending.clear();
+  };
+  return w;
+}
+
+function callWorker(cmd, payload) {
+  return new Promise((resolve) => {
+    if (!worker) worker = createWorker();
+    const id = nextReqId++;
+    pending.set(id, resolve);
+    worker.postMessage({ id, cmd, payload });
+  });
+}
+
+function killWorker() {
+  if (worker) {
+    worker.terminate();
+    worker = null;
+  }
+  for (const [, cb] of pending) {
+    cb({ ok: false, error: 'Stopped by user' });
+  }
+  pending.clear();
+}
+
+// ---- UI wiring ----
+const $code = document.getElementById('code');
+const $input = document.getElementById('input');
+const $output = document.getElementById('output');
+const $status = document.getElementById('status');
+const $runBtn = document.getElementById('run-btn');
+const $stopBtn = document.getElementById('stop-btn');
+const $regs = document.getElementById('regs');
+const $tests = document.getElementById('tests-panel');
+
+const select = document.getElementById('example-select');
+for (const name of Object.keys(EXAMPLES)) {
+  const opt = document.createElement('option');
+  opt.value = name;
+  opt.textContent = name;
+  select.appendChild(opt);
+}
+select.addEventListener('change', () => {
+  const ex = EXAMPLES[select.value];
+  if (!ex) return;
+  $code.value = ex.code;
+  $input.value = ex.input;
+  select.value = '';
+});
+
+// preload first example
+$code.value = EXAMPLES['Сумма двух чисел'].code;
+$input.value = EXAMPLES['Сумма двух чисел'].input;
+
+function setStatus(text, kind) {
+  $status.textContent = text;
+  $status.className = 'status' + (kind ? ' ' + kind : '');
+}
+
+function renderState(data) {
+  if (!data || !data.regs) {
+    $regs.innerHTML = '';
+    return;
+  }
+  const rows = [];
+  for (let i = 0; i < 16; i++) {
+    rows.push(`<span class="r">R${i}</span><span class="v">${escapeHtml(data.regs[i])}</span>`);
+  }
+  rows.push(`<span class="r">mem</span><span class="v">${data.memoryLength} cells</span>`);
+  rows.push(`<span class="r">steps</span><span class="v">${data.steps}</span>`);
+  $regs.innerHTML = rows.join('');
+}
+
+function escapeHtml(s) {
+  return String(s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+async function run() {
+  $runBtn.disabled = true;
+  $stopBtn.disabled = false;
+  $output.textContent = '';
+  $regs.innerHTML = '';
+  setStatus('выполняется…');
+
+  const t0 = performance.now();
+  const res = await callWorker('run', {
+    source: $code.value,
+    input: $input.value,
+  });
+  const dt = (performance.now() - t0).toFixed(1);
+
+  $runBtn.disabled = false;
+  $stopBtn.disabled = true;
+
+  if (res.ok) {
+    $output.textContent = res.output;
+    renderState(res);
+    setStatus(`готово · ${res.steps} шагов · ${dt} мс`, 'success');
+  } else {
+    $output.textContent = res.output || '';
+    renderState(res);
+    setStatus(res.error, 'error');
+    $output.textContent += (res.output ? '\n' : '') + '⚠ ' + res.error;
+  }
+}
+
+async function runTests() {
+  $tests.classList.add('open');
+  document.getElementById('tests-toggle').textContent = '▾ встроенные тесты';
+  $tests.textContent = 'запуск…';
+  const res = await callWorker('runtests', {});
+  if (!res.ok) {
+    $tests.innerHTML = `<span class="t-fail">ошибка: ${escapeHtml(res.error)}</span>`;
+    return;
+  }
+  let pass = 0, fail = 0;
+  const lines = res.results.map(r => {
+    if (r.ok) { pass++; return `<span class="t-pass">✓ ${escapeHtml(r.name)}</span>`; }
+    fail++;
+    return `<span class="t-fail">✗ ${escapeHtml(r.name)} — ${escapeHtml(r.msg)}</span>`;
+  });
+  lines.unshift(`<span>${pass} passed, ${fail} failed</span>`);
+  $tests.innerHTML = lines.join('<br>');
+}
+
+$runBtn.addEventListener('click', run);
+$stopBtn.addEventListener('click', () => {
+  killWorker();
+  $runBtn.disabled = false;
+  $stopBtn.disabled = true;
+  setStatus('остановлено', 'error');
+});
+
+document.getElementById('state-toggle').addEventListener('click', (e) => {
+  $regs.classList.toggle('open');
+  e.target.textContent = ($regs.classList.contains('open') ? '▾' : '▸') + ' регистры и память';
+});
+
+document.getElementById('tests-toggle').addEventListener('click', runTests);
+
+// Ctrl/Cmd+Enter — запуск
+document.addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !$runBtn.disabled) {
+    e.preventDefault();
+    run();
+  }
+});
+</script>
+</body>
+</html>
