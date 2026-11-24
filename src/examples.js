@@ -2,104 +2,174 @@ export const EXAMPLES = {
   'Сумма двух чисел': {
     input: '3 4',
     code: `; Считать два числа, сложить, вывести сумму
-READ -> R0
-READ -> R1
-ADD R0, R1 -> R2
-WRITE R2
-WRITE NL`,
+read -> r0
+read -> r1
+add r0, r1 -> r2
+write r2
+write nl`,
+  },
+
+  'Арифметика': {
+    input: '',
+    code: `; Все арифметические операции
+mov 17 -> r0
+mov 5  -> r1
+
+add r0, r1 -> r2
+write r2
+
+sub r0, r1 -> r2
+write r2
+
+mul r0, r1 -> r2
+write r2
+
+div r0, r1 -> r2
+write r2
+
+mod r0, r1 -> r2
+write r2
+write nl`,
   },
 
   'Чётное / нечётное': {
     input: '4',
-    code: `READ -> R1
-MOD R1, 2 -> R2
-EQ R2, 0 -> R3
-JUMPIF R3, EVEN
-JUMP ODD
+    code: `; Если чётное — вывести n/2, иначе n-1
+read -> r1
+mod r1, 2 -> r2
+eq r2, 0 -> r3
 
-MARK EVEN
-DIV R1, 2 -> R4
-WRITE R4
-WRITE NL
-JUMP END
+jumpif r3, even
+jump odd
 
-MARK ODD
-SUB R1, 1 -> R4
-WRITE R4
-WRITE NL
-JUMP END
+mark even
+div r1, 2 -> r4
+write r4
+write nl
+jump end
 
-MARK END`,
+mark odd
+sub r1, 1 -> r4
+write r4
+write nl
+jump end
+
+mark end`,
   },
 
-  'Квадраты (до 0)': {
-    input: '2 3 0',
-    code: `MARK START
-    READ -> R1
-    EQ R1, 0 -> R3
-    JUMPIF R3, END
-    MUL R1, R1 -> R2
-    WRITE R2
-    JUMP START
+  'Число в диапазоне [10, 20]': {
+    input: '4',
+    code: `read -> r0
 
-MARK END
-WRITE NL`,
+le 10, r0 -> r7
+le r0, 20 -> r8
+and r7, r8 -> r9
+
+jumpif r9, ok
+jump not_ok
+
+mark ok
+write r0
+jump end
+
+mark not_ok
+mov -1 -> r0
+write r0
+jump end
+
+mark end`,
   },
 
   'Числа от 1 до N': {
     input: '5',
-    code: `; Список чисел от 1 до N
-READ -> R0
-MOV 1 -> R2
-MARK LOOP
-    GT R2, R0 -> R3
-    JUMPIF R3, DONE
-    WRITE R2
-    ADD R2, 1 -> R2
-    JUMP LOOP
-MARK DONE
-WRITE NL`,
+    code: `; Вывести числа от 1 до N
+read -> r0
+mov 1 -> r1
+
+mark loop
+    write r1
+    add r1, 1 -> r1
+    le r1, r0 -> r7
+    jumpif r7, loop
+
+write nl`,
+  },
+
+  'Квадраты (до 0)': {
+    input: '2 3 0',
+    code: `; Читать числа и печатать их квадраты, пока не введут 0
+mark start
+    read -> r1
+    eq r1, 0 -> r3
+    jumpif r3, end
+    mul r1, r1 -> r2
+    write r2
+    write nl
+    jump start
+
+mark end`,
+  },
+
+  'Фибоначчи до N': {
+    input: '20',
+    code: `; Числа Фибоначчи, не превышающие N
+read -> r0
+mov 0 -> r1
+mov 1 -> r2
+
+mark loop
+    write r1
+    gt r2, r0 -> r3
+    jumpif r3, done
+    add r1, r2 -> r4
+    mov r2 -> r1
+    mov r4 -> r2
+    jump loop
+
+mark done
+write nl`,
   },
 
   'Сумма массива (память)': {
     input: '',
     code: `; Заполнить массив квадратами индексов и сложить
-ALLOC 5 -> R0
+alloc 5 -> r0
 
-MOV 0 -> R1
-MARK FILL
-    MUL R1, R1 -> R2
-    STORE R2 -> [R0 + R1]
-    ADD R1, 1 -> R1
-    LT R1, 5 -> R3
-    JUMPIF R3, FILL
+mov 0 -> r1
+mark fill
+    mul r1, r1 -> r2
+    store r2 -> [r0 + r1]
+    add r1, 1 -> r1
+    lt r1, 5 -> r3
+    jumpif r3, fill
 
-MOV 0 -> R1
-MOV 0 -> R4
-MARK SUM
-    LOAD [R0 + R1] -> R2
-    ADD R4, R2 -> R4
-    ADD R1, 1 -> R1
-    LT R1, 5 -> R3
-    JUMPIF R3, SUM
+mov 0 -> r1
+mov 0 -> r4
+mark sum
+    load [r0 + r1] -> r2
+    add r4, r2 -> r4
+    add r1, 1 -> r1
+    lt r1, 5 -> r3
+    jumpif r3, sum
 
-WRITE R4
-WRITE NL`,
+write r4
+write nl`,
   },
 
-  'Проверка 0 ≤ n ≤ 100': {
-    input: '42',
-    code: `READ -> R0
-LE 0,   R0  -> R1
-LE R0,  100 -> R2
-AND R1, R2  -> R3
-JUMPIF R3, OK
-WRITE 0
-WRITE NL
-JUMP END
-MARK OK
-WRITE 1
-WRITE NL
-MARK END`,
+  'Логические операции': {
+    input: '',
+    code: `; AND / OR / XOR / NOT на 0/1
+mov 1 -> r0
+mov 0 -> r1
+
+and r0, r1 -> r2
+write r2
+or  r0, r1 -> r2
+write r2
+xor r0, r1 -> r2
+write r2
+not r0     -> r2
+write r2
+write nl`,
   },
 };
